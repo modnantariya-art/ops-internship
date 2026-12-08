@@ -64,4 +64,9 @@ label.ck input{min-height:auto;width:20px;height:20px}
 .perm-btn{min-width:84px;min-height:34px;border-radius:999px;border:1px solid var(--line);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .lv-none{background:var(--gray-bg);color:var(--soft)}.lv-view{background:var(--pale);color:var(--navy);border-color:#A9C3E3}.lv-edit{background:var(--blue);color:#FDFDFC;border-color:var(--blue)}
 @media (max-width:700px){.side{max-width:none;flex-basis:100%;flex-direction:row;flex-wrap:wrap;padding:12px}.side .brand{width:100%;margin:0 0 6px}.side .grp{display:none}.side .me{width:100%;margin:6px 0 0}main{padding:18px 14px}}
-@media print{.side,.noprint,.btn{display:none!important}main{padding:0}.card{border:none;padding:8px 0}body{background:#fff}}
+@media print{.side,.noprint,.btn,#toast{display:none!important}main{padding:0}.card{border:none;padding:8px 0}body{background:#fff}}
+.printonly{display:none}
+.sign{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:24px;margin-top:40px;font-size:13px;text-align:center}
+.sign .line{border-bottom:1px solid #333;height:40px;margin-bottom:6px}
+.cal .ev{font-size:11px;overflow:hidden;text-overflow:ellipsis}
+@media print{.printonly{display:grid}.card{break-inside:avoid}}

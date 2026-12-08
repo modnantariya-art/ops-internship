@@ -6,7 +6,8 @@ const ROLE_TH = { admin: 'ทีมมาตรฐาน', exec: 'ผู้บ�
 const ROLES = ['admin', 'exec', 'head', 'mentor', 'student', 'hr'];
 const MENU_TH = { tasks: 'งานของฉัน', dashboard: 'ภาพรวมผู้บริหาร', students: 'นักศึกษา / สรุปรายคน', int01: 'INT-01 ข้อมูลนักศึกษา',
   int02: 'INT-02 แผนและประเมิน', int03: 'INT-03 ปฐมนิเทศ', int04: 'INT-04 บันทึกและติดตาม', warnings: 'สัญญาณเตือน',
-  calendar: 'ปฏิทิน (ช่วงที่ 2)', users: 'ผู้ใช้งาน', permissions: 'สิทธิ์การใช้งาน', setup: 'รุ่นและแม่แบบหัวข้อ', audit: 'คำขอแก้ไขและประวัติ' };
+  int05: 'INT-05 เสนอโครงการ', int06: 'INT-06 ความพร้อมนำเสนอ', int07: 'INT-07 ประเมินผล', int08: 'INT-08 ความพึงพอใจ',
+  calendar: 'ปฏิทิน', report: 'รายงานสรุปรุ่น', documents: 'คลังเอกสาร', users: 'ผู้ใช้งาน', permissions: 'สิทธิ์การใช้งาน', setup: 'รุ่นและแม่แบบหัวข้อ', audit: 'คำขอแก้ไขและประวัติ' };
 const LOCKED = ['users', 'permissions', 'setup', 'audit'];
 const LV_TH = { none: 'ไม่เห็น', view: 'ดู', edit: 'แก้ไข' };
 const LEVEL_TH = { 1: '1 ยังทำไม่ได้', 2: '2 ทำได้เมื่อมีคนช่วย', 3: '3 ทำได้เอง', 4: '4 ทำได้ดี / สอนต่อได้' };
@@ -149,7 +150,14 @@ function nav() {
   add('int02', 'INT-02 แผนและประเมิน', '#/go/plan');
   add('int03', 'INT-03 ปฐมนิเทศ', '#/go/orient');
   add('int04', 'INT-04 บันทึกและติดตาม', '#/go/weekly');
+  add('int05', 'INT-05 เสนอโครงการ', '#/go/proj');
+  add('int06', 'INT-06 ความพร้อมนำเสนอ', '#/go/ready');
+  add('int07', 'INT-07 ประเมินผล', '#/go/eval');
+  add('int08', 'INT-08 ความพึงพอใจ', D.me.role === 'student' ? '#/go/fb' : '#/feedback');
   if (D.me.role !== 'student') add('warnings', 'สัญญาณเตือน', '#/warnings');
+  add('calendar', 'ปฏิทิน', '#/calendar');
+  add('report', 'รายงานสรุปรุ่น', '#/report');
+  add('documents', 'คลังเอกสาร', '#/documents');
   const adm = [];
   [['users', '#/users'], ['permissions', '#/permissions'], ['setup', '#/setup'], ['audit', '#/audit']].forEach(([m, h]) => { if (can(m)) adm.push(`<a href="${h}" data-r="${h}">${esc(MENU_TH[m])}</a>`); });
   return `<nav class="side noprint" aria-label="เมนูหลัก"><div class="brand">ระบบฝึกงาน OPS</div>${items.join('')}
@@ -183,6 +191,10 @@ function route(p) {
     case 'go': return pageGo(p[1]);
     case 's': return pageStudent(p[1], p[2] || 'all');
     case 'warnings': return can('warnings') ? pageWarnings() : deny();
+    case 'calendar': return can('calendar') ? pageCalendar() : deny();
+    case 'report': return can('report') ? pageReport() : deny();
+    case 'documents': return can('documents') ? pageDocs() : deny();
+    case 'feedback': return can('int08') ? pageFeedback() : deny();
     case 'users': return can('users') ? pageUsers() : deny();
     case 'permissions': return can('permissions') ? pagePerms() : deny();
     case 'setup': return can('setup') ? pageSetup() : deny();
@@ -232,6 +244,7 @@ function pageTasks() {
       if (oi.length) T.push([`ปฐมนิเทศหน่วยงาน ${name} ค้าง ${oi.length} หัวข้อ`, 'ทำในวันแรก ๆ ของการฝึก', `#/s/${s.id}/orient`, 'warn']);
     }
   });
+  D.students.forEach(s => tasksPhase2(s, T));
   if (me.role !== 'student') D.warnings.filter(w => w.status === 'open').forEach(w => T.push([`สัญญาณเตือน: ${w.type}`, `${esc(stu(w.student_id) ? stu(w.student_id).full_name : '')} · กำหนด ${fmtD(w.due)}`, `#/s/${w.student_id}/warn`, 'bad']));
   mine.forEach(r => T.push([`คำขอแก้ไขของคุณรอพิจารณา`, `${r.sheet} · ${r.field}`, '#/tasks', 'gray']));
   const kindTh = { bad: 'ด่วน', warn: 'ค้าง', blue: 'ถึงรอบ', gray: 'รอ' };
@@ -278,7 +291,7 @@ function pageStudents() {
     `<div class="card">${studentTable(D.students)}</div>`;
 }
 function pageGo(tab) {
-  const perm = { plan: 'int02', orient: 'int03', weekly: 'int04' }[tab];
+  const perm = { plan: 'int02', orient: 'int03', weekly: 'int04', proj: 'int05', ready: 'int06', eval: 'int07', fb: 'int08' }[tab];
   if (!perm || !can(perm)) return deny();
   if (D.students.length === 1) { setTimeout(() => location.replace(`#/s/${D.students[0].id}/${tab}`)); return ''; }
   const title = MENU_TH[perm];
@@ -315,7 +328,8 @@ ACTIONS.addStudent = () => {
 ACTIONS.editStudent = id => form({ title: 'แก้ไขข้อมูลนักศึกษา (INT-01)', values: stu(id), fields: STUDENT_FORM(), submit: v => api('saveStudent', Object.assign({ id }, v)) });
 
 /* ---------- per-student page ---------- */
-const TABS = [['all', 'สรุปทั้งหมด', 'int01'], ['info', 'INT-01 ข้อมูล', 'int01'], ['plan', 'INT-02 แผนและประเมิน', 'int02'], ['orient', 'INT-03 ปฐมนิเทศ', 'int03'], ['weekly', 'INT-04 บันทึกและติดตาม', 'int04'], ['warn', 'สัญญาณเตือน', 'warnings']];
+const TABS = [['all', 'สรุปทั้งหมด', 'int01'], ['info', 'INT-01 ข้อมูล', 'int01'], ['plan', 'INT-02 แผนและประเมิน', 'int02'], ['orient', 'INT-03 ปฐมนิเทศ', 'int03'], ['weekly', 'INT-04 บันทึกและติดตาม', 'int04'],
+  ['proj', 'INT-05 โครงการ', 'int05'], ['ready', 'INT-06 นำเสนอ', 'int06'], ['eval', 'INT-07 ประเมินผล', 'int07'], ['fb', 'INT-08 ความพึงพอใจ', 'int08'], ['warn', 'สัญญาณเตือน', 'warnings']];
 function pageStudent(id, tab) {
   const s = stu(id); if (!s) return `<div class="msg err">ไม่พบนักศึกษา หรือไม่มีสิทธิ์ดูข้อมูลคนนี้</div>`;
   const tabs = TABS.filter(t => can(t[2]) && !(t[0] === 'warn' && D.me.role === 'student'));
@@ -323,11 +337,12 @@ function pageStudent(id, tab) {
   const ts = topicsOf(id), pass = ts.filter(t => topicRes(t) === 'pass').length, k = knowledge(id);
   const oDone = D.orientation.filter(o => o.student_id === id && o.status === 'เสร็จ').length, oAll = D.orientation.filter(o => o.student_id === id).length;
   let body = '';
-  const sec = { info: () => secInfo(s), plan: () => secPlan(s), orient: () => secOrient(s), weekly: () => secWeekly(s), warn: () => secWarn(s) };
+  const sec = { info: () => secInfo(s), plan: () => secPlan(s), orient: () => secOrient(s), weekly: () => secWeekly(s), warn: () => secWarn(s),
+    proj: () => secProj(s), ready: () => secReady(s), eval: () => secEval(s), fb: () => secFb(s) };
   if (tab === 'all') body = tabs.filter(t => t[0] !== 'all').map(t => sec[t[0]]()).join('');
   else if (sec[tab]) body = sec[tab]();
   return head(s.full_name, `${esc(s.unit)} · พี่เลี้ยง ${esc(userName(s.mentor_user_id))} · ${fmtD(s.start_date)} – ${fmtD(s.end_date)} · สัปดาห์ที่ ${weekNo(s) || '-'}`,
-      '<button class="btn ghost" onclick="print()">พิมพ์สรุปรายคน</button>') +
+      `<button class="btn ghost" onclick="print()">${tab === 'all' ? 'พิมพ์สรุปรายคน' : 'พิมพ์แบบฟอร์มนี้'}</button>`) +
     `<div class="row noprint" role="tablist">${tabs.map(t => `<a class="btn sm ${t[0] === tab ? '' : 'ghost'}" href="#/s/${id}/${t[0]}">${esc(t[1])}</a>`).join('')}</div>
     <div class="kpis"><div class="card kpi"><p>หัวข้อที่ผ่าน</p><b>${pass}/${ts.length}</b></div><div class="card kpi"><p>คะแนนความรู้ (เต็ม 25)</p><b>${k == null ? '-' : k.toFixed(1)}</b></div>
     <div class="card kpi"><p>ปฐมนิเทศ</p><b>${oDone}/${oAll}</b></div><div class="card kpi"><p>บันทึกรายสัปดาห์</p><b>${D.weekly.filter(l => l.student_id === id).length}/16</b></div></div>` + body;
@@ -540,8 +555,17 @@ function pageSetup() {
     <div class="card"><div class="head"><div><h2>แม่แบบหัวข้อเรียนรู้</h2><p class="sub">ใช้ใส่หัวข้อให้นักศึกษาใน INT-02 · แก้แม่แบบไม่กระทบหัวข้อที่ใส่ไปแล้ว</p></div><button class="btn sm" data-act="tplNew">เพิ่มหัวข้อแม่แบบ</button></div><div class="tbl"><table><thead><tr><th>กลุ่ม</th><th>รหัส</th><th>หัวข้อ</th><th>วัน</th><th>เกณฑ์ผ่าน</th><th>ใช้งาน</th><th></th></tr></thead><tbody>
     ${(D.templates || []).map(t => `<tr><td>${esc(t.unit_type)}</td><td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td>${esc(t.days)}</td><td>${esc(t.pass_criteria)}</td><td>${isTrue(t.active) ? pill('ใช้', 'ok') : pill('ปิด', 'gray')}</td><td><button class="btn sm ghost" data-act="tplEdit" data-id="${t.id}">แก้ไข</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
-ACTIONS.cohortNew = () => form({ title: 'เพิ่มรุ่น', values: { status: 'planning' }, fields: COHORT_F, submit: v => api('saveCohort', v) });
-ACTIONS.cohortEdit = id => form({ title: 'แก้ไขรุ่น', values: D.cohorts.find(c => c.id === id), fields: COHORT_F, submit: v => api('saveCohort', Object.assign({ id }, v)) });
+const TARGET_F = [['topics', 'เป้า: หัวข้อผ่าน (%)'], ['weekly', 'เป้า: ส่งบันทึกตรงเวลา (%)'], ['followup', 'เป้า: ติดตามครบตามรอบ (%)'],
+  ['warnings', 'เป้า: ปิดสัญญาณเตือนภายในกำหนด (%)'], ['score', 'เป้า: คะแนนรวมเฉลี่ย INT-07'], ['satisfaction', 'เป้า: ความพึงพอใจ (เต็ม 5)']].map(([k, l]) => ({ k: 't_' + k, label: l, type: 'number' }));
+const targetsOf = c => { let o = {}; try { o = JSON.parse((c && c.targets) || '{}'); } catch (e) { } return Object.assign({}, D.default_targets, o); };
+function cohortForm(c) {
+  const vals = Object.assign({ status: 'planning' }, c || {}); const tg = targetsOf(c); Object.keys(tg).forEach(k => vals['t_' + k] = tg[k]);
+  form({ title: c ? 'แก้ไขรุ่น' : 'เพิ่มรุ่น', values: vals, fields: COHORT_F.concat(TARGET_F), note: 'ปิดรุ่นแล้ว ข้อมูลของรุ่นนั้นดูได้อย่างเดียว (ทีมมาตรฐานยังแก้ได้)',
+    submit: v => { const tg2 = {}; Object.keys(v).filter(k => k.startsWith('t_')).forEach(k => { if (v[k] !== '') tg2[k.slice(2)] = Number(v[k]); delete v[k]; });
+      v.targets = JSON.stringify(tg2); return api('saveCohort', c ? Object.assign({ id: c.id }, v) : v); } });
+}
+ACTIONS.cohortNew = () => cohortForm(null);
+ACTIONS.cohortEdit = id => cohortForm(D.cohorts.find(c => c.id === id));
 ACTIONS.tplNew = () => form({ title: 'เพิ่มหัวข้อแม่แบบ', fields: TPL_F, submit: v => api('saveTemplate', v) });
 ACTIONS.tplEdit = id => form({ title: 'แก้ไขหัวข้อแม่แบบ', values: D.templates.find(t => t.id === id), fields: TPL_F, submit: v => api('saveTemplate', Object.assign({ id }, v)) });
 
@@ -566,6 +590,323 @@ function pageAudit() {
 ACTIONS.reqOk = async id => { try { await api('handleEditRequest', { id, approve: true }); toast('อนุมัติและแก้ข้อมูลแล้ว'); await reload(); } catch (x) { toast(x.message); } };
 ACTIONS.reqNo = async id => { try { await api('handleEditRequest', { id, approve: false }); toast('ไม่อนุมัติคำขอ'); await reload(); } catch (x) { toast(x.message); } };
 document.addEventListener('input', e => { if (e.target.id === 'aq') { AUDIT_Q = e.target.value; clearTimeout(window._aq); window._aq = setTimeout(() => { const pos = e.target.selectionStart; render(); const el = $('#aq'); el.focus(); el.setSelectionRange(pos, pos); }, 300); } });
+
+/* ===================== ช่วงที่ 2 ===================== */
+const addDays = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dowOf = ymd => new Date(ymd + 'T12:00:00Z').getUTCDay();
+const dayOfWeek = (s, w, wd) => s.start_date ? addDays(s.start_date, ((wd - dowOf(s.start_date) + 7) % 7) + 7 * (w - 1)) : '';
+const friday = (s, w) => dayOfWeek(s, w, 5);
+const tuesday = (s, w) => dayOfWeek(s, w, 2);
+const proposalsOf = sid => D.proposals.filter(p => p.student_id === sid).sort((a, b) => b.version - a.version);
+const evalOf = sid => D.evaluations.find(e => e.student_id === sid) || {};
+const sign = names => `<div class="printonly sign">${names.map(n => `<div><div class="line"></div>${esc(n)}<br>วันที่ ........................</div>`).join('')}</div>`;
+const ROLE_LIST = r => String(r || '').split(',').map(x => x.trim()).filter(Boolean);
+
+function tasksPhase2(s, T) {
+  const me = D.me, w = weekNo(s), name = s.full_name, ps = proposalsOf(s.id), last = ps[0];
+  if (me.role === 'student') {
+    if (can('int05', 'edit') && w >= 3 && (!last || last.decision === 'ให้ปรับแก้')) T.push([last ? 'ส่งข้อเสนอโครงการฉบับแก้ไข (INT-05)' : 'ส่งข้อเสนอโครงการ (INT-05)', `ภายใน ${fmtD(friday(s, 4))}`, `#/s/${s.id}/proj`, w > 4 ? 'bad' : 'blue']);
+    if (can('int06', 'edit') && w >= 14 && D.checks.filter(c => c.student_id === s.id && c.status === 'พร้อม').length < 9) T.push(['เตรียมความพร้อมนำเสนอ (INT-06)', 'ตรวจรายการก่อนวันนำเสนอ', `#/s/${s.id}/ready`, 'blue']);
+    if (can('int08', 'edit') && (w >= 16 || s.status === 'จบแล้ว') && !D.feedback.some(f => f.student_id === s.id)) T.push(['ทำแบบประเมินความพึงพอใจ (INT-08)', 'ใช้เวลาประมาณ 5 นาที', `#/s/${s.id}/fb`, 'blue']);
+    return;
+  }
+  if (['admin', 'head'].includes(me.role) && can('int05', 'edit') && last && !last.decision) T.push([`พิจารณาข้อเสนอโครงการ ${name}`, `ฉบับที่ ${last.version} · ภายใน ${fmtD(friday(s, 5))}`, `#/s/${s.id}/proj`, w > 5 ? 'bad' : 'warn']);
+  if (w >= 15 && can('int07', 'edit')) {
+    const ev = evalOf(s.id), mine = Object.keys(EVAL_ROLES).filter(k => EVAL_ROLES[k].includes(me.role) && me.role !== 'admin' && !ev[k]);
+    if (mine.length) T.push([`กรอกคะแนน INT-07 ของ ${name}`, mine.map(k => EVAL_NAME[k]).join(', '), `#/s/${s.id}/eval`, 'blue']);
+    if (me.role === 'admin' && !computeEval(s.id).complete) T.push([`INT-07 ของ ${name} ยังไม่ครบ`, computeEval(s.id).reasons.join(' · '), `#/s/${s.id}/eval`, 'warn']);
+  }
+}
+
+/* INT-05 */
+const PROP_F = [{ k: 'title', label: 'ชื่อโครงการ', req: true, full: true }, { k: 'problem_baseline', label: 'ปัญหาที่พบ และข้อมูลตั้งต้น', type: 'textarea', req: true },
+  { k: 'target_kpi', label: 'เป้าหมาย / ตัวชี้วัด', type: 'textarea', req: true }, { k: 'method_timeline', label: 'วิธีดำเนินงาน และระยะเวลา', type: 'textarea' },
+  { k: 'deliverables_limits', label: 'ผลส่งมอบ และข้อจำกัด / ความเสี่ยง', type: 'textarea' }];
+const REVIEW_K = [['review_clarity', 'ความชัดเจนของปัญหาและเป้าหมาย'], ['review_feasibility', 'ความเป็นไปได้ / เวลา / ทรัพยากร'], ['review_safety', 'ความปลอดภัยและขอบเขตงาน'], ['review_benefit', 'ประโยชน์และผลส่งมอบ']];
+function secProj(s) {
+  const me = D.me, ps = proposalsOf(s.id), last = ps[0];
+  const decPill = p => p.decision === 'เห็นชอบ' ? pill('เห็นชอบ', 'ok') : p.decision === 'ให้ปรับแก้' ? pill('ให้ปรับแก้', 'warn') : p.decision === 'ไม่เห็นชอบ' ? pill('ไม่เห็นชอบ', 'bad') : pill('รอพิจารณา', 'blue');
+  let btn = '';
+  if (me.role === 'student' && can('int05', 'edit')) {
+    if (!last || last.decision === 'ให้ปรับแก้') btn = `<button class="btn" data-act="propNew" data-id="${s.id}">${last ? 'ส่งฉบับแก้ไข' : 'เสนอโครงการ'}</button>`;
+    else if (!last.decision) btn = within(last.submitted_at) ? `<button class="btn ghost" data-act="propEdit" data-id="${last.id}">แก้ไขข้อเสนอ</button>` : `<button class="btn ghost" data-act="propReq" data-id="${last.id}">ขอแก้ไข</button>`;
+  }
+  if (me.role === 'admin' && can('int05', 'edit') && (!last || last.decision === 'ให้ปรับแก้')) btn += ` <button class="btn ghost" data-act="propNew" data-id="${s.id}">กรอกแทนนักศึกษา</button>`;
+  const body = ps.map((p, i) => {
+    const canReview = ['admin', 'head'].includes(me.role) && can('int05', 'edit') && i === 0 && (!p.decision || me.role === 'admin' || (p.decided_by === me.id && within(p.decided_at)));
+    return `<div class="${i ? 'log' : ''}" style="${i ? 'opacity:.75' : ''}"><div class="row" style="justify-content:space-between"><h3>ฉบับที่ ${esc(p.version)} · ${esc(p.title)}</h3><span>${decPill(p)}</span></div>
+      <p class="sub">ส่ง ${fmtDT(p.submitted_at)}${p.decided_at ? ` · พิจารณาโดย ${esc(userName(p.decided_by))} ${fmtD(p.decided_at)}` : ''}</p>
+      ${kv(PROP_F.slice(1).map(f => [f.label, esc(p[f.k])]))}
+      <h3 style="margin-top:12px">ผลพิจารณา</h3><div class="tbl"><table><thead><tr><th>เกณฑ์</th><th>ผล</th></tr></thead><tbody>
+      ${REVIEW_K.map(([k, l]) => `<tr><td>${esc(l)}</td><td>${p[k] ? (p[k] === 'เหมาะสม' ? pill('เหมาะสม', 'ok') : pill(p[k], 'warn')) : '-'}</td></tr>`).join('')}</tbody></table></div>
+      ${p.review_note ? `<p><b>ข้อเสนอแนะ:</b> ${esc(p.review_note)}</p>` : ''}
+      ${canReview ? `<div class="row noprint"><button class="btn sm" data-act="propReview" data-id="${p.id}">พิจารณา</button></div>` : ''}</div>`;
+  }).join('');
+  return `<div class="card"><div class="head"><div><h2>INT-05 เสนอโครงการ</h2><p class="sub">ส่งภายในสัปดาห์ 4 (${fmtD(friday(s, 4))}) · พิจารณาภายในสัปดาห์ 5 (${fmtD(friday(s, 5))}) โดยทีมมาตรฐานและหัวหน้าหน่วยงาน · ผู้ส่งแก้ไขเองได้ ${D.edit_days} วันหลังส่ง</p></div><div class="row noprint">${btn}</div></div>
+    ${body || '<p class="empty">ยังไม่ได้เสนอโครงการ</p>'}${sign(['นักศึกษาผู้เสนอ', 'ทีมมาตรฐาน', 'ผู้จัดการหน่วยงาน'])}</div>`;
+}
+ACTIONS.propNew = sid => form({ title: 'เสนอโครงการ (INT-05)', fields: PROP_F, submit: v => api('saveProposal', Object.assign({ student_id: sid }, v)) });
+ACTIONS.propEdit = id => form({ title: 'แก้ไขข้อเสนอโครงการ', values: D.proposals.find(p => p.id === id), fields: PROP_F, submit: v => api('saveProposal', v) });
+ACTIONS.propReq = id => requestEdit('Proposals', D.proposals.find(p => p.id === id), PROP_F.map(f => [f.k, f.label]));
+ACTIONS.propReview = id => form({ title: 'พิจารณาข้อเสนอโครงการ', values: D.proposals.find(p => p.id === id),
+  fields: REVIEW_K.map(([k, l]) => ({ k, label: l, type: 'select', options: ['เหมาะสม', 'ต้องปรับ'] })).concat([{ k: 'review_note', label: 'ข้อเสนอแนะ', type: 'textarea' },
+    { k: 'decision', label: 'ผลพิจารณา', type: 'select', options: ['เห็นชอบ', 'ให้ปรับแก้', 'ไม่เห็นชอบ'] }]),
+  note: 'เมื่อเห็นชอบ ระบบจะใส่ชื่อโครงการใน INT-01 ให้อัตโนมัติ · ถ้าให้ปรับแก้ นักศึกษาจะส่งฉบับใหม่ได้', submit: v => api('reviewProposal', Object.assign({ id }, v)) });
+
+/* INT-06 */
+const CHECK_ITEMS = ['แนะนำตัวและหน่วยงาน', 'กระบวนการและงานที่ได้เรียนรู้', 'ปัญหาที่ค้นพบและเหตุผลที่เลือกโครงการ', 'วัตถุประสงค์ / เป้าหมาย / ข้อมูลตั้งต้น',
+  'วิธีดำเนินงาน', 'ผลลัพธ์และหลักฐาน / ประโยชน์', 'ข้อจำกัดและข้อเสนอแนะ', 'สิ่งที่ได้รับจากการฝึกงาน', 'ตรวจข้อมูลที่อนุญาตให้เผยแพร่'];
+function secReady(s) {
+  const rows = D.checks.filter(c => c.student_id === s.id), get = it => rows.find(r => r.item === it) || {};
+  const any = rows[0] || {}, ready = rows.filter(r => r.status === 'พร้อม').length;
+  return `<div class="card"><div class="head"><div><h2>INT-06 ความพร้อมนำเสนอผลงาน</h2><p class="sub">นำเสนอ 15–20 นาที / ถามตอบ 5–10 นาที · พร้อมแล้ว ${ready}/9</p></div>
+    ${can('int06', 'edit') ? `<button class="btn sm noprint" data-act="checksEdit" data-id="${s.id}">อัปเดตความพร้อม</button>` : ''}</div>
+    ${kv([['โครงการ', esc(s.project_title)], ['วันนำเสนอ', fmtD(any.presentation_date)], ['การส่งมอบผลงาน / คืนอุปกรณ์และสิทธิ์', esc(any.handover_done)]])}
+    <div class="tbl" style="margin-top:12px"><table><thead><tr><th>รายการตรวจ</th><th>สถานะ</th><th>หมายเหตุ</th></tr></thead><tbody>
+    ${CHECK_ITEMS.map(it => { const r = get(it); return `<tr><td>${esc(it)}</td><td>${r.status === 'พร้อม' ? pill('พร้อม', 'ok') : r.status ? pill(r.status, 'warn') : pill('ยังไม่ตรวจ', 'gray')}</td><td>${esc(r.note)}</td></tr>`; }).join('')}
+    </tbody></table></div>${sign(['นักศึกษา', 'ผู้ตรวจ (ทีมมาตรฐาน)'])}</div>`;
+}
+ACTIONS.checksEdit = sid => {
+  const rows = D.checks.filter(c => c.student_id === sid), get = it => rows.find(r => r.item === it) || {}, vals = {};
+  const fields = [];
+  if (D.me.role === 'admin') { fields.push({ k: 'presentation_date', label: 'วันนำเสนอ', type: 'date' }, { k: 'handover_done', label: 'การส่งมอบผลงาน / คืนอุปกรณ์และสิทธิ์', full: true });
+    vals.presentation_date = (rows[0] || {}).presentation_date; vals.handover_done = (rows[0] || {}).handover_done; }
+  CHECK_ITEMS.forEach((it, i) => { fields.push({ k: 's' + i, label: it, type: 'select', options: ['พร้อม', 'ไม่พร้อม'] }, { k: 'n' + i, label: 'หมายเหตุ' }); vals['s' + i] = get(it).status; vals['n' + i] = get(it).note; });
+  form({ title: 'อัปเดตความพร้อมนำเสนอ (INT-06)', values: vals, fields, submit: v => api('saveChecks', { student_id: sid, presentation_date: v.presentation_date, handover_done: v.handover_done,
+    items: CHECK_ITEMS.map((it, i) => ({ item: it, status: v['s' + i], note: v['n' + i] })).filter(x => x.status || x.note) }) });
+};
+
+/* INT-07 */
+const EVAL_ROLES = { discipline_20: ['admin', 'mentor'], learning_20: ['admin', 'mentor'], project_25: ['admin', 'head'], presentation_10: ['admin', 'head', 'exec'] };
+const EVAL_NAME = { discipline_20: 'วินัยและความรับผิดชอบ', learning_20: 'การเรียนรู้และการปรับตัว', project_25: 'ผลงานโครงการ', presentation_10: 'การนำเสนอ' };
+function computeEval(sid) {
+  const ev = evalOf(sid), ts = topicsOf(sid), k = knowledge(sid), reasons = [];
+  const notPass = ts.filter(t => topicRes(t) !== 'pass');
+  if (!ts.length) reasons.push('ยังไม่มีหัวข้อใน INT-02');
+  if (notPass.length) reasons.push(`หัวข้อยังไม่ผ่าน / ยังไม่ประเมิน: ${notPass.map(t => t.code).join(', ')}`);
+  const miss = Object.keys(EVAL_NAME).filter(f => ev[f] === undefined || ev[f] === '');
+  if (miss.length) reasons.push('ยังไม่กรอก: ' + miss.map(f => EVAL_NAME[f]).join(', '));
+  const sum = Object.keys(EVAL_NAME).reduce((a, f) => a + (Number(ev[f]) || 0), 0) + (k || 0);
+  return { ev, k, total: Math.round(sum * 10) / 10, complete: !reasons.length, reasons };
+}
+function secEval(s) {
+  const c = computeEval(s.id), ev = c.ev, me = D.me;
+  const row = (name, hint, who, max, score, by) => `<tr><td><b>${esc(name)}</b><br><span class="sub">${esc(hint)}</span></td><td>${esc(who)}</td><td>${max}</td><td><b>${score === '' || score == null ? '-' : esc(score)}</b>${by ? `<br><span class="sub">${esc(userName(by))}</span>` : ''}</td></tr>`;
+  const canEdit = can('int07', 'edit') && (me.role === 'admin' || Object.values(EVAL_ROLES).some(r => r.includes(me.role)));
+  return `<div class="card"><div class="head"><div><h2>INT-07 ประเมินผลเมื่อสิ้นสุดการฝึกงาน</h2><p class="sub">ผู้กรอกแก้ไขเองได้ ${D.edit_days} วันหลังบันทึก จากนั้นทีมมาตรฐานเป็นผู้แก้ · ไม่สรุปคะแนนสุดท้ายหากประเมินรายหัวข้อไม่ครบ</p></div>
+    ${canEdit ? `<button class="btn sm noprint" data-act="evalEdit" data-id="${s.id}">กรอกคะแนน</button>` : ''}</div>
+    <div class="tbl"><table><thead><tr><th>ด้านประเมิน</th><th>ผู้ประเมิน</th><th>เต็ม</th><th>คะแนน</th></tr></thead><tbody>
+    ${row('วินัยและความรับผิดชอบ', 'ตรงเวลา ส่งงานครบ ทำตามกฎ', 'พี่เลี้ยง', 20, ev.discipline_20, ev.discipline_by)}
+    ${row('ความรู้และทักษะ', 'คำนวณจาก INT-02: เฉลี่ยระดับล่าสุด ÷ 4 × 25', 'ระบบ (จาก INT-02)', 25, c.k == null ? '' : c.k.toFixed(1))}
+    ${row('การเรียนรู้และการปรับตัว', 'รับคำแนะนำ ปรับตัว', 'พี่เลี้ยง', 20, ev.learning_20, ev.learning_by)}
+    ${row('ผลงานโครงการ', 'ริเริ่ม วิเคราะห์ ดำเนินงาน ผลลัพธ์', 'ทีมมาตรฐาน + หน่วยงาน', 25, ev.project_25, ev.project_by)}
+    ${row('การนำเสนอ', 'ชัดเจน ตอบคำถามได้', 'ทีมมาตรฐาน + หน่วยงาน + ทีมบริหาร OPS', 10, ev.presentation_10, ev.presentation_by)}
+    <tr><td colspan="2"><b>รวม</b></td><td><b>100</b></td><td><b style="font-size:18px">${c.complete ? c.total : 'รอครบ'}</b>${c.complete ? '' : `<br><span class="sub">ขณะนี้ ${c.total}</span>`}</td></tr></tbody></table></div>
+    ${c.reasons.length ? `<div class="msg info">${c.reasons.map(esc).join('<br>')}</div>` : ''}
+    ${kv([['จุดเด่น', esc(ev.strengths)], ['สิ่งที่ควรพัฒนา', esc(ev.improvements)], ['ผลการประเมินตามข้อกำหนดสถาบัน', esc(ev.institution_result)]])}
+    ${sign(['พี่เลี้ยง', 'ผู้จัดการหน่วยงาน', 'ทีมมาตรฐาน', 'ผู้ร่วมประเมินการนำเสนอ'])}</div>`;
+}
+ACTIONS.evalEdit = sid => {
+  const ev = evalOf(sid), me = D.me, fields = [];
+  Object.keys(EVAL_ROLES).forEach(k => {
+    const allowed = EVAL_ROLES[k].includes(me.role);
+    const locked = !allowed || (me.role !== 'admin' && ev[k] && !(ev[k.split('_')[0] + '_by'] === me.id && within(ev[k.split('_')[0] + '_at'])));
+    fields.push({ k, label: `${EVAL_NAME[k]} (เต็ม ${k.split('_')[1]})`, type: 'number', ro: locked, hint: !allowed ? 'ไม่ใช่ผู้ประเมินด้านนี้' : locked ? 'เกิน 3 วัน ใช้คำขอแก้ไข' : '' });
+  });
+  if (['admin', 'mentor'].includes(me.role)) fields.push({ k: 'strengths', label: 'จุดเด่น', type: 'textarea' }, { k: 'improvements', label: 'สิ่งที่ควรพัฒนา', type: 'textarea' });
+  if (me.role === 'admin') fields.push({ k: 'institution_result', label: 'ผลการประเมินตามข้อกำหนดสถาบัน', type: 'textarea' });
+  form({ title: 'กรอกคะแนน INT-07', values: ev, fields, note: 'คะแนนความรู้และทักษะ (25) ระบบคำนวณจาก INT-02 ให้เอง' + (ev.id && me.role !== 'admin' ? ` · <a href="#" id="evreq">ขอแก้ไขคะแนนที่เกิน 3 วัน</a>` : ''),
+    submit: v => api('saveEvaluation', Object.assign({ student_id: sid }, v)) });
+  const a = $('#evreq'); if (a) a.onclick = e => { e.preventDefault(); requestEdit('Evaluations', ev, Object.keys(EVAL_NAME).filter(k => EVAL_ROLES[k].includes(me.role)).map(k => [k, EVAL_NAME[k]])); };
+};
+
+/* INT-08 */
+const FB_Q = ['ความชัดเจนของแผนและวัตถุประสงค์การเรียนรู้', 'การสอนงานและดูแลของพี่เลี้ยง', 'โอกาสเรียนรู้และปฏิบัติงานจริง', 'ความเหมาะสมของงานและโครงการ',
+  'ความชัดเจนและความเหมาะสมของการประเมินผล', 'การประสานงานและติดตามของทีมมาตรฐาน', 'การสนับสนุนการเสนอและดำเนินโครงการ', 'ความพึงพอใจโดยรวม'];
+function fbSummaryHtml(cid) {
+  const sm = D.feedbackSummary[cid];
+  if (!sm) return '<p class="empty">ยังไม่มีผู้ตอบในรุ่นนี้</p>';
+  return `<p>ผู้ตอบ ${sm.n} คน · เฉลี่ยรวม <b>${sm.overall.toFixed(2)}</b> / 5 (${Math.round(sm.overall / 5 * 100)}%)</p><div class="tbl"><table><thead><tr><th>หัวข้อ</th><th>เฉลี่ย (1–5)</th></tr></thead><tbody>
+    ${FB_Q.map((q, i) => `<tr><td>${esc(q)}</td><td>${bar(sm.avg[i] / 5 * 100)} ${sm.avg[i].toFixed(2)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function secFb(s) {
+  const me = D.me, f = D.feedback.find(x => x.student_id === s.id);
+  if (me.role !== 'admin' && me.role !== 'student') return `<div class="card"><h2>INT-08 ความพึงพอใจ</h2><p class="sub">คำตอบรายคนดูได้เฉพาะทีมมาตรฐาน ด้านล่างเป็นภาพรวมของรุ่น</p>${fbSummaryHtml(s.cohort_id)}</div>`;
+  let btn = '';
+  if (me.role === 'student' && can('int08', 'edit')) btn = !f ? `<button class="btn" data-act="fbEdit" data-id="${s.id}">ทำแบบประเมิน</button>` : within(f.created_at) ? `<button class="btn ghost" data-act="fbEdit" data-id="${s.id}">แก้ไขคำตอบ</button>` : '';
+  return `<div class="card"><div class="head"><div><h2>INT-08 ความพึงพอใจ</h2><p class="sub">ทำเมื่อสิ้นสุดการฝึกงาน · คำตอบรายคนเห็นเฉพาะทีมมาตรฐาน ผู้อื่นเห็นเฉพาะภาพรวมของรุ่น</p></div><div class="noprint">${btn}</div></div>
+    ${f ? `<div class="tbl"><table><thead><tr><th>หัวข้อ</th><th>คะแนน (1–5)</th></tr></thead><tbody>${FB_Q.map((q, i) => `<tr><td>${esc(q)}</td><td><b>${esc(f['q' + (i + 1)])}</b></td></tr>`).join('')}</tbody></table></div>
+      ${kv([['สิ่งที่ประทับใจ', esc(f.liked)], ['สิ่งที่ควรปรับปรุง', esc(f.improve)], ['ข้อเสนอแนะเพิ่มเติม', esc(f.other)]])}<p class="sub">ส่งเมื่อ ${fmtDT(f.created_at)}</p>` : '<p class="empty">ยังไม่ได้ทำแบบประเมิน</p>'}</div>`;
+}
+ACTIONS.fbEdit = sid => {
+  const f = D.feedback.find(x => x.student_id === sid) || {};
+  form({ title: 'แบบประเมินความพึงพอใจ (INT-08)', values: f, note: 'ให้คะแนน 1 = น้อยที่สุด ถึง 5 = มากที่สุด',
+    fields: FB_Q.map((q, i) => ({ k: 'q' + (i + 1), label: `${i + 1}. ${q}`, type: 'select', options: ['5', '4', '3', '2', '1'], req: true }))
+      .concat([{ k: 'liked', label: 'สิ่งที่ประทับใจ', type: 'textarea' }, { k: 'improve', label: 'สิ่งที่ควรปรับปรุง', type: 'textarea' }, { k: 'other', label: 'ข้อเสนอแนะเพิ่มเติม', type: 'textarea' }]),
+    submit: v => api('saveFeedback', v) });
+};
+function pageFeedback() {
+  const cs = D.cohorts.filter(c => D.feedbackSummary[c.id] || c.status !== 'planning');
+  const indiv = D.me.role === 'admin' && D.feedback.length ? `<div class="card"><h2>คำตอบรายคน (เห็นเฉพาะทีมมาตรฐาน)</h2><div class="tbl"><table><thead><tr><th>นักศึกษา</th>${FB_Q.map((_, i) => `<th>ข้อ ${i + 1}</th>`).join('')}<th>ประทับใจ / ควรปรับปรุง / เสนอแนะ</th></tr></thead><tbody>
+    ${D.feedback.map(f => `<tr><td>${esc((stu(f.student_id) || {}).full_name)}</td>${FB_Q.map((_, i) => `<td>${esc(f['q' + (i + 1)])}</td>`).join('')}<td>${esc(f.liked)}<br>${esc(f.improve)}<br>${esc(f.other)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  return head('INT-08 ความพึงพอใจ', 'ภาพรวมรายรุ่น') + (cs.length ? cs : D.cohorts).map(c => `<div class="card"><h2>รุ่น ${esc(c.name)}</h2>${fbSummaryHtml(c.id)}</div>`).join('') + indiv;
+}
+
+/* ปฏิทิน */
+const EV_TYPES = { full: 'ติดตามเต็มรูปแบบ', short: 'เช็กสั้นออนไลน์', due: 'กำหนดส่ง', key: 'เหตุการณ์สำคัญ' };
+let CAL_M = '';
+function calendarEvents() {
+  const me = D.me, out = [], push = (date, type, title, who) => { if (date) out.push({ date, type, title, who: who || '' }); };
+  D.students.forEach(s => {
+    if (!s.start_date) return;
+    const end = s.end_date || addDays(s.start_date, 16 * 7), nm = s.full_name;
+    push(s.start_date, 'key', 'เริ่มฝึกงาน + ปฐมนิเทศ', nm);
+    for (let w = 1; w <= 16; w++) {
+      const tu = tuesday(s, w), fr = friday(s, w);
+      if (me.role !== 'student' && tu <= end) push(tu, 'short', 'เช็กสั้นออนไลน์', nm);
+      if (fr <= end) { if (me.role !== 'student') push(fr, 'full', 'ติดตามเต็มรูปแบบ', nm); push(fr, 'due', `ส่งบันทึกสัปดาห์ ${w}`, nm); }
+    }
+    push(friday(s, 4), 'due', 'ส่งข้อเสนอโครงการ INT-05', nm);
+    if (me.role !== 'student') push(friday(s, 5), 'due', 'พิจารณา INT-05', nm);
+    push(friday(s, 8), 'key', 'ทบทวนกลางรอบ (สัปดาห์ 8)', nm);
+    const pd = (D.checks.find(c => c.student_id === s.id && c.presentation_date) || {}).presentation_date;
+    push(pd || end, 'key', pd ? 'นำเสนอผลงาน' : 'วันสุดท้าย / นำเสนอผลงาน', nm);
+    topicsOf(s.id).filter(t => t.plan_end && !latest(t)).forEach(t => push(t.plan_end, 'due', `ประเมินหัวข้อ ${t.code}`, nm));
+  });
+  D.warnings.filter(w => w.status === 'open' && w.due).forEach(w => push(w.due, 'due', 'แก้สัญญาณเตือน', (stu(w.student_id) || {}).full_name));
+  D.events.forEach(e => push(e.date, EV_TYPES[e.type] ? e.type : 'key', e.title, e.student_id ? (stu(e.student_id) || {}).full_name : ''));
+  // รวมรายการซ้ำของหลายคนในวันเดียวกัน
+  const g = {};
+  out.forEach(e => { const k = e.date + '|' + e.type + '|' + e.title; (g[k] = g[k] || Object.assign({}, e, { who: [] })).who.push(e.who); });
+  return Object.values(g).map(e => Object.assign(e, { who: e.who.filter(Boolean) })).sort((a, b) => a.date.localeCompare(b.date));
+}
+function pageCalendar() {
+  if (!CAL_M) CAL_M = D.today.slice(0, 7);
+  const evs = calendarEvents(), [y, m] = CAL_M.split('-').map(Number);
+  const first = `${CAL_M}-01`, startPad = dowOf(first), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const monthTh = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][m - 1];
+  const cells = [];
+  for (let i = 0; i < startPad; i++) cells.push('<div class="d out" aria-hidden="true"></div>');
+  for (let d = 1; d <= days; d++) {
+    const ymd = `${CAL_M}-${String(d).padStart(2, '0')}`, list = evs.filter(e => e.date === ymd);
+    cells.push(`<div class="d ${ymd === D.today ? 'today' : ''}"><b>${d}</b>${list.map(e => `<span class="ev ev-${e.type}" title="${esc(e.who.join(', '))}">${esc(e.title)}${e.who.length > 1 ? ` (${e.who.length} คน)` : e.who.length && D.students.length > 1 ? ` · ${esc(e.who[0].split(' ')[0])}` : ''}</span>`).join('')}</div>`);
+  }
+  const upcoming = evs.filter(e => e.date >= D.today && e.date <= addDays(D.today, 14));
+  const shift = n => { const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+  return head(`ปฏิทิน · ${monthTh} ${y + 543}`, 'ระบบสร้างนัดจากแผนให้อัตโนมัติ', `<button class="btn ghost" data-act="calGo" data-id="${shift(-1)}">‹ เดือนก่อน</button><button class="btn ghost" data-act="calGo" data-id="${D.today.slice(0, 7)}">เดือนนี้</button><button class="btn ghost" data-act="calGo" data-id="${shift(1)}">เดือนถัดไป ›</button>${can('calendar', 'edit') ? '<button class="btn" data-act="evNew">เพิ่มนัด</button>' : ''}`) +
+    `<div class="row">${Object.entries(EV_TYPES).filter(([k]) => D.me.role !== 'student' || k === 'due' || k === 'key').map(([k, l]) => `<span class="ev ev-${k}" style="display:inline-block;padding:3px 10px;border-radius:6px;color:#FDFDFC;font-size:13px">${esc(l)}</span>`).join('')}</div>
+    <div class="card"><div class="cal">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => `<div class="sub" style="text-align:center">${d}</div>`).join('')}${cells.join('')}</div></div>
+    <div class="card"><h2>14 วันข้างหน้า</h2>${upcoming.length ? upcoming.map(e => `<div class="task"><span class="pill" style="background:var(--pale);color:var(--navy)">${fmtD(e.date)}</span><div><b>${esc(e.title)}</b><p>${esc(EV_TYPES[e.type])}${e.who.length ? ' · ' + esc(e.who.join(', ')) : ''}</p></div></div>`).join('') : '<p class="empty">ไม่มีนัดใน 14 วันข้างหน้า</p>'}</div>
+    ${can('calendar', 'edit') && D.events.length ? `<div class="card"><h2>นัดที่เพิ่มเอง</h2>${D.events.map(e => `<div class="task"><span class="pill p-blue">${fmtD(e.date)}</span><div><b>${esc(e.title)}</b><p>${esc(EV_TYPES[e.type] || e.type)}</p></div><button class="btn sm ghost" data-act="evEdit" data-id="${e.id}">แก้ไข</button></div>`).join('')}</div>` : ''}`;
+}
+ACTIONS.calGo = id => { CAL_M = id; render(); };
+const EV_F = () => [{ k: 'date', label: 'วันที่', type: 'date', req: true }, { k: 'title', label: 'ชื่อนัด', req: true }, { k: 'type', label: 'ประเภท', type: 'select', options: Object.entries(EV_TYPES), blank: false },
+  { k: 'cohort_id', label: 'รุ่น', type: 'select', options: D.cohorts.map(c => [c.id, c.name]) }, { k: 'student_id', label: 'เฉพาะนักศึกษา (เว้นว่าง = ทั้งรุ่น)', type: 'select', options: D.students.map(s => [s.id, s.full_name]) }];
+ACTIONS.evNew = () => form({ title: 'เพิ่มนัด', values: { type: 'key', date: D.today, cohort_id: (D.cohorts.find(c => c.status !== 'closed') || {}).id }, fields: EV_F(), submit: v => api('saveEvent', v) });
+ACTIONS.evEdit = id => form({ title: 'แก้ไขนัด', values: D.events.find(e => e.id === id), fields: EV_F(), note: 'ถ้ายกเลิกนัด ให้แก้ชื่อนัดเป็น "ยกเลิก: …"', submit: v => api('saveEvent', Object.assign({ id }, v)) });
+
+/* รายงานสรุปรุ่น */
+let REP_C = '';
+function cohortMetrics(c) {
+  const S = D.students.filter(s => s.cohort_id === c.id), tg = targetsOf(c), today = D.today;
+  const pct = (a, b) => b ? a / b * 100 : null;
+  const ts = D.topics.filter(t => S.some(s => s.id === t.student_id) && (latest(t) || (t.plan_end && t.plan_end <= today)));
+  const tp = ts.filter(t => topicRes(t) === 'pass').length;
+  let wExp = 0, wOk = 0, fExp = 0, fOk = 0;
+  S.forEach(s => {
+    if (!s.start_date) return;
+    for (let w = 1; w <= 16; w++) {
+      const fr = friday(s, w); if (fr > today || (s.end_date && fr > s.end_date)) break;
+      wExp++; const l = D.weekly.find(x => x.student_id === s.id && +x.week === w); if (l && String(l.submitted_at).slice(0, 10) <= fr) wOk++;
+      fExp += 2; ['short', 'full'].forEach(ty => { if (D.followups.some(f => f.student_id === s.id && +f.week === w && f.type === ty)) fOk++; });
+    }
+  });
+  const ws = D.warnings.filter(w => S.some(s => s.id === w.student_id) && w.due && (w.status === 'closed' || w.due < today));
+  const wsOk = ws.filter(w => w.status === 'closed' && String(w.closed_at).slice(0, 10) <= w.due).length;
+  const evs = S.map(s => computeEval(s.id)).filter(e => e.complete);
+  const sat = (D.feedbackSummary[c.id] || {}).overall;
+  const K = [
+    ['หัวข้อที่ผ่านเกณฑ์ (ที่ถึงกำหนดหรือประเมินแล้ว)', tg.topics, '%', pct(tp, ts.length), `${tp}/${ts.length}`],
+    ['ส่งบันทึกรายสัปดาห์ตรงเวลา (ภายในวันศุกร์)', tg.weekly, '%', pct(wOk, wExp), `${wOk}/${wExp}`],
+    ['ติดตามครบตามรอบ (อังคาร + ศุกร์)', tg.followup, '%', pct(fOk, fExp), `${fOk}/${fExp}`],
+    ['ปิดสัญญาณเตือนภายในกำหนด', tg.warnings, '%', pct(wsOk, ws.length), ws.length ? `${wsOk}/${ws.length}` : 'ไม่มีเรื่องที่ถึงกำหนด'],
+    ['คะแนนรวมเฉลี่ย INT-07', tg.score, 'คะแนน', evs.length ? evs.reduce((a, e) => a + e.total, 0) / evs.length : null, `${evs.length} คนที่ครบ`],
+    ['ความพึงพอใจเฉลี่ย INT-08', tg.satisfaction, '/ 5', sat == null ? null : sat, sat == null ? 'ยังไม่มีผู้ตอบ' : `${D.feedbackSummary[c.id].n} คน`]
+  ].map(([name, target, unit, actual, detail]) => ({ name, target, unit, actual, detail, ok: actual == null ? null : actual >= target }));
+  return { S, K };
+}
+function pageReport() {
+  if (!REP_C || !D.cohorts.find(c => c.id === REP_C)) REP_C = (D.cohorts.find(c => c.status === 'active') || D.cohorts[0] || {}).id;
+  const c = D.cohorts.find(x => x.id === REP_C); if (!c) return head('รายงานสรุปรุ่น') + '<p class="empty">ยังไม่มีรุ่น</p>';
+  const { S, K } = cohortMetrics(c);
+  const fmtA = k => k.actual == null ? '–' : (k.unit === '%' ? Math.round(k.actual) + '%' : k.actual.toFixed(k.unit === '/ 5' ? 2 : 1));
+  return head(`รายงานสรุปรุ่น ${c.name}`, `ข้อมูล ณ ${fmtD(D.today)} · ${fmtD(c.start_date)} – ${fmtD(c.end_date)} · รุ่นที่ปิดแล้วดูย้อนหลังได้`,
+      `<label class="fl" for="repc" style="flex-direction:row;align-items:center">รุ่น <select id="repc">${D.cohorts.map(x => `<option value="${x.id}" ${x.id === REP_C ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <button class="btn ghost" data-act="repXlsx">ดาวน์โหลด Excel</button><button class="btn ghost" onclick="print()">ดาวน์โหลด PDF</button>`) +
+    `<div class="card"><h2>ตัวชี้วัดความสำเร็จ</h2><div class="tbl"><table><thead><tr><th>ตัวชี้วัด</th><th>เป้าหมาย</th><th>ผลจริง</th><th>รายละเอียด</th><th>สถานะ</th></tr></thead><tbody>
+    ${K.map(k => `<tr><td>${esc(k.name)}</td><td>≥ ${k.target}${k.unit === '%' ? '%' : ' ' + k.unit}</td><td><b>${fmtA(k)}</b></td><td>${esc(k.detail)}</td><td>${k.ok == null ? pill('ยังไม่มีข้อมูล', 'gray') : k.ok ? pill('ถึงเป้า', 'ok') : pill('ต่ำกว่าเป้า', 'bad')}</td></tr>`).join('')}
+    </tbody></table></div><p class="sub">ทีมมาตรฐานปรับเป้าหมายได้ที่เมนู รุ่นและแม่แบบหัวข้อ</p></div>
+    <div class="card"><h2>สรุปรายคน</h2><div class="tbl"><table><thead><tr><th>นักศึกษา</th><th>หน่วยงาน</th><th>หัวข้อผ่าน</th><th>ระดับเฉลี่ย</th><th>โครงการ</th><th>คะแนน INT-07</th><th>สถานะ</th></tr></thead><tbody>
+    ${S.map(s => { const ts = topicsOf(s.id), ps = ts.filter(t => topicRes(t) === 'pass').length, k = knowledge(s.id), p = proposalsOf(s.id)[0], e = computeEval(s.id);
+      return `<tr><td><a href="#/s/${s.id}/all">${esc(s.full_name)}</a></td><td>${esc(s.unit)}</td><td>${ps}/${ts.length}</td><td>${k == null ? '-' : (k / 25 * 4).toFixed(1)}</td>
+        <td>${p ? esc(p.title) + `<br><span class="sub">${esc(p.decision || 'รอพิจารณา')}</span>` : '-'}</td><td>${e.complete ? '<b>' + e.total + '</b>' : '<span class="sub">รอครบ</span>'}</td><td>${esc(s.status)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">ไม่มีนักศึกษาในรุ่นนี้</td></tr>'}
+    </tbody></table></div><p class="sub">PDF ใช้แนบรายงานผู้บริหาร (เลือก "บันทึกเป็น PDF" ในหน้าพิมพ์) · Excel มีข้อมูลดิบทุกฟอร์มสำหรับวิเคราะห์ต่อ</p></div>`;
+}
+document.addEventListener('change', e => { if (e.target.id === 'repc') { REP_C = e.target.value; render(); } });
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = window.XLSX_URL || 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = res; s.onerror = () => rej(new Error('โหลดตัวสร้างไฟล์ Excel ไม่ได้ ตรวจการเชื่อมต่ออินเทอร์เน็ต')); document.head.appendChild(s); });
+}
+ACTIONS.repXlsx = async () => {
+  try {
+    toast('กำลังสร้างไฟล์ Excel…'); await loadXLSX();
+    const c = D.cohorts.find(x => x.id === REP_C), { S, K } = cohortMetrics(c), ids = new Set(S.map(s => s.id)), X = window.XLSX, wb = X.utils.book_new();
+    const add = (name, rows) => X.utils.book_append_sheet(wb, X.utils.json_to_sheet(rows.length ? rows : [{ ข้อมูล: 'ไม่มีข้อมูล' }]), name);
+    const num = v => v === '' || v == null ? '' : Number(v), nm = id => (stu(id) || {}).full_name || id, strip = r => { const o = Object.assign({}, r); delete o.created_by; delete o.updated_by; return o; };
+    add('ตัวชี้วัด', K.map(k => ({ ตัวชี้วัด: k.name, เป้าหมาย: k.target, หน่วย: k.unit, ผลจริง: k.actual == null ? '' : Math.round(k.actual * 100) / 100, รายละเอียด: k.detail, สถานะ: k.ok == null ? 'ยังไม่มีข้อมูล' : k.ok ? 'ถึงเป้า' : 'ต่ำกว่าเป้า' })));
+    add('สรุปรายคน', S.map(s => { const ts = topicsOf(s.id), e = computeEval(s.id), p = proposalsOf(s.id)[0];
+      return { นักศึกษา: s.full_name, สถาบัน: s.institution, หน่วยงาน: s.unit, พี่เลี้ยง: userName(s.mentor_user_id), หัวข้อทั้งหมด: ts.length, หัวข้อผ่าน: ts.filter(t => topicRes(t) === 'pass').length,
+        ความรู้_25: knowledge(s.id) == null ? '' : Math.round(knowledge(s.id) * 10) / 10, วินัย_20: num(e.ev.discipline_20), การเรียนรู้_20: num(e.ev.learning_20), โครงการ_25: num(e.ev.project_25), นำเสนอ_10: num(e.ev.presentation_10),
+        คะแนนรวม: e.complete ? e.total : 'รอครบ', โครงการ: p ? p.title : '', ผลพิจารณาโครงการ: p ? p.decision : '', สถานะ: s.status }; }));
+    add('INT-01 นักศึกษา', S.map(strip));
+    add('INT-02 หัวข้อ', D.topics.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id), ผล: topicRes(t) }, strip(t))));
+    add('INT-03 ปฐมนิเทศ', D.orientation.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('INT-04 บันทึก', D.weekly.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('INT-04 ติดตาม', D.followups.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('สัญญาณเตือน', D.warnings.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('INT-05 โครงการ', D.proposals.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('INT-06 นำเสนอ', D.checks.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    add('INT-07 ประเมินผล', D.evaluations.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    const sm = D.feedbackSummary[c.id];
+    add('INT-08 ภาพรวม', sm ? FB_Q.map((q, i) => ({ หัวข้อ: q, เฉลี่ย: sm.avg[i], ผู้ตอบ: sm.n })) : []);
+    if (D.me.role === 'admin') add('INT-08 รายคน', D.feedback.filter(t => ids.has(t.student_id)).map(t => Object.assign({ นักศึกษา: nm(t.student_id) }, strip(t))));
+    X.writeFile(wb, `รายงานสรุปรุ่น_${String(c.name).replace(/[^0-9A-Za-z฀-๿]+/g, '-')}_${D.today}.xlsx`);
+  } catch (x) { toast(x.message); }
+};
+
+/* คลังเอกสาร */
+const DOC_TYPES = ['นโยบาย / SOP', 'ความปลอดภัย', 'คู่มือ', 'คู่มือระบบ', 'แบบฟอร์ม', 'อื่น ๆ'];
+function pageDocs() {
+  const ed = can('documents', 'edit');
+  return head('คลังเอกสาร', 'ทุกคนเห็นเฉพาะเอกสารที่กำหนดให้บทบาทของตัวเองเห็น · เก็บเป็นลิงก์ (เช่น Google Drive) · เปลี่ยนลิงก์ฉบับใหม่ได้ ฉบับเก่าเก็บในประวัติการแก้ไข', ed ? '<button class="btn" data-act="docNew">เพิ่มเอกสาร</button>' : '') +
+    `<div class="card tbl"><table><thead><tr><th>เอกสาร</th><th>ประเภท</th><th>ฉบับ / ปรับปรุง</th>${ed ? '<th>ใครเห็น</th>' : ''}<th></th></tr></thead><tbody>
+    ${D.documents.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.type)}</td><td>${esc(d.version)}<br><span class="sub">${fmtD(d.updated_at)}</span></td>
+      ${ed ? `<td>${ROLE_LIST(d.visible_roles).map(r => esc(ROLE_TH[r] || r)).join(' · ') || '<span class="sub">ทีมมาตรฐานเท่านั้น</span>'}</td>` : ''}
+      <td><div class="row">${/^https:\/\//.test(d.url) ? `<a class="btn sm" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">เปิด</a>` : ''}${ed ? `<button class="btn sm ghost" data-act="docEdit" data-id="${d.id}">แก้ไข</button>` : ''}</div></td></tr>`).join('') || `<tr><td colspan="5" class="empty">ยังไม่มีเอกสาร</td></tr>`}
+    </tbody></table></div>`;
+}
+const DOC_F = [{ k: 'name', label: 'ชื่อเอกสาร', req: true, full: true }, { k: 'type', label: 'ประเภท', type: 'select', options: DOC_TYPES }, { k: 'version', label: 'ฉบับ / วันที่ปรับปรุง' },
+  { k: 'url', label: 'ลิงก์ (https://…)', req: true, full: true, hint: 'ตั้งค่าแชร์ไฟล์ให้ผู้เกี่ยวข้องเปิดได้ด้วย' }]
+  .concat(ROLES.filter(r => r !== 'admin').map(r => ({ k: 'vr_' + r, label: 'ให้ ' + ROLE_TH[r] + ' เห็น', type: 'check' })));
+function docForm(d) {
+  const vals = Object.assign({}, d || {}); ROLE_LIST(vals.visible_roles).forEach(r => vals['vr_' + r] = 'TRUE');
+  form({ title: d ? 'แก้ไขเอกสาร' : 'เพิ่มเอกสาร', values: vals, fields: DOC_F, note: 'ทีมมาตรฐานเห็นทุกเอกสารเสมอ',
+    submit: v => { const roles = ROLES.filter(r => v['vr_' + r] === 'TRUE'); Object.keys(v).filter(k => k.startsWith('vr_')).forEach(k => delete v[k]);
+      v.visible_roles = roles.join(','); return api('saveDocument', d ? Object.assign({ id: d.id }, v) : v); } });
+}
+ACTIONS.docNew = () => docForm(null);
+ACTIONS.docEdit = id => docForm(D.documents.find(d => d.id === id));
 
 /* ---------- boot ---------- */
 (async function boot() {
